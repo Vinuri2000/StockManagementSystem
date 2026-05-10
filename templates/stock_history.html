@@ -1,0 +1,403 @@
+{% extends "base.html" %}
+
+{% block title %}Stock History{% endblock %}
+
+{% block content %}
+
+<!-- PAGE HEADER -->
+
+<div class="page-header flex-column align-items-start">
+    <h1 class="page-title mb-3">Stock Movement History</h1>
+
+
+<!-- FILTERS -->
+<div class="d-flex align-items-end gap-3 flex-wrap">
+
+    <!-- SEARCH -->
+    <input type="text" id="searchName" class="form-control"
+           placeholder="Search Product" style="width:200px; color:white;">
+
+    <input type="text" id="searchSku" class="form-control"
+           placeholder="Search SKU" style="width:180px; color:white;">
+
+    <!-- TYPE -->
+    <select id="typeFilter" class="form-select" style="width:150px;">
+        <option value="">All Types</option>
+        <option value="add">Add</option>
+        <option value="remove">Remove</option>
+        <option value="transfer">Transfer</option>
+        <option value="sale">Sale</option>
+    </select>
+
+    <!-- SOURCE -->
+    <select id="sourceFilter" class="form-select" style="width:150px;">
+        <option value="">All Sources</option>
+        <option value="warehouse">Warehouse</option>
+        <option value="lorry">Lorry</option>
+        <option value="external">External</option>
+    </select>
+
+    <!-- DESTINATION -->
+    <select id="destinationFilter" class="form-select" style="width:170px;">
+        <option value="">All Destinations</option>
+        <option value="warehouse">Warehouse</option>
+        <option value="lorry">Lorry</option>
+        <option value="customer">Customer</option>
+    </select>
+
+    <!-- DATE FILTER -->
+    <div>
+        <label class="form-label">Timestamp</label>
+        <input type="date" id="dateFilter" class="form-control" style="width:200px;">
+    </div>
+
+</div>
+
+
+</div>
+
+<!-- TABLE CARD -->
+
+<div class="card mt-3">
+    <div class="card-header">
+        <i class="fas fa-history me-2"></i>Stock Logs
+    </div>
+
+
+<div class="card-body">
+    {% if movements %}
+    <div class="table-container">
+
+        <table class="table" id="historyTable">
+            <thead>
+                <tr>
+                    <th>Image</th>
+                    <th>Product Details</th>
+                    <th>SKU</th>
+                    <th>Change</th>
+                    <th>Type</th>
+                    <th>Source</th>
+                    <th>Destination</th>
+                    <th onclick="sortTableByDate()" style="cursor:pointer;">
+                        Timestamp
+                        <span id="sortIcon">⬍</span>
+                    </th>
+                    <th>View Info</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for m, product in movements %}
+                <tr>
+
+                    <!-- IMAGE -->
+                    <td>
+                        {% if product.image_path %}
+                            <img src="{{ url_for('uploaded_file', filename=product.image_path) }}"
+                                 class="product-image">
+                        {% else %}
+                            <div class="product-image d-flex align-items-center justify-content-center bg-secondary">
+                                <i class="fas fa-box text-muted"></i>
+                            </div>
+                        {% endif %}
+                    </td>
+                    
+                    <!-- PRODUCT -->
+                    <td class="product-name">
+                        <strong>{{ product.name }}</strong>
+                    </td>
+
+                    <!-- SKU -->
+                    <td class="product-sku">
+                        <code class="text-muted">{{ product.sku }}</code>
+                    </td>
+
+                    <!-- CHANGE -->
+                    <td>
+                        <span class="badge 
+                        {% if m.change_amount < 0 %}
+                            danger
+                        {% else %}
+                            success
+                        {% endif %}
+                        ">
+                            {{ m.change_amount }}
+                        </span>
+                    </td>
+
+                    <!-- TYPE -->
+                    <td class="movement-type">
+                        <span class="badge info">{{ m.movement_type }}</span>
+                    </td>
+
+                    <!-- SOURCE -->
+                    <td class="movement-source">
+                        <span class="badge warning">{{ m.source }}</span>
+                    </td>
+
+                    <!-- DESTINATION -->
+                    <td class="movement-destination">
+                        <span class="badge success">{{ m.destination }}</span>
+                    </td>
+
+                    <!-- DATE -->
+                    <td class="movement-date text-muted" data-date="{{ m.created_at.isoformat() }}">
+                        {{ m.created_at }}
+                    </td>
+
+                    <td style="text-align:center;">
+                        <button class="btn btn-outline-primary btn-sm"
+                            onclick="openDetailsModal(
+                                '{{ product.name }}',
+                                '{{ product.sku }}',
+                                '{{ m.change_amount }}',
+                                '{{ m.movement_type }}',
+                                '{{ m.source }}',
+                                '{{ m.destination }}',
+                                '{{ m.old_warehouse }}',
+                                '{{ m.old_lorry }}',
+                                '{{ m.old_total }}',
+                                '{{ m.new_warehouse }}',
+                                '{{ m.new_lorry }}',
+                                '{{ m.new_total }}',
+                                '{{ m.comment or "-" }}',
+                                '{{ m.manual_remark or "-" }}',
+                                '{{ m.created_at }}'
+                            )"
+                            title="View Details">
+
+                            <i class="fas fa-info-circle"></i>
+                        </button>
+                    </td>
+
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    </div>
+
+    {% else %}
+    <div class="text-center text-muted py-5">
+        <i class="fas fa-clock fa-3x mb-3"></i>
+        <h4>No Stock Movements Found</h4>
+    </div>
+    {% endif %}
+</div>
+
+</div>
+
+<div id="detailsModal" class="modal-overlay">
+    <div class="modal-content">
+
+        <div class="modal-header">
+            <h4>Stock Details</h4>
+            <button onclick="closeModal()" class="btn btn-outline-danger btn-sm">✖</button>
+        </div>
+
+        <div id="modalBody" class="modal-body"></div>
+
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script>
+function applyFilters() {
+    const name = document.getElementById("searchName").value.toLowerCase();
+    const sku = document.getElementById("searchSku").value.toLowerCase();
+    const type = document.getElementById("typeFilter").value.toLowerCase();
+    const source = document.getElementById("sourceFilter").value.toLowerCase();
+    const destination = document.getElementById("destinationFilter").value.toLowerCase();
+    const selectedDate = document.getElementById("dateFilter").value;
+
+    const rows = document.querySelectorAll("#historyTable tbody tr");
+
+    rows.forEach(row => {
+        const rName = row.querySelector(".product-name")?.textContent.toLowerCase() || "";
+        const rSku = row.querySelector(".product-sku")?.textContent.toLowerCase() || "";
+        const rType = row.querySelector(".movement-type")?.textContent.toLowerCase() || "";
+        const rSource = row.querySelector(".movement-source")?.textContent.toLowerCase() || "";
+        const rDest = row.querySelector(".movement-destination")?.textContent.toLowerCase() || "";
+        const rDate = row.querySelector(".movement-date")?.dataset.date;
+
+        let show = true;
+
+        if (name && !rName.includes(name)) show = false;
+        if (sku && !rSku.includes(sku)) show = false;
+        if (type && !rType.includes(type)) show = false;
+        if (source && !rSource.includes(source)) show = false;
+        if (destination && !rDest.includes(destination)) show = false;
+
+        // SINGLE DATE FILTER
+        if (selectedDate && rDate) {
+            const rowDate = new Date(rDate).toISOString().split("T")[0];
+            if (rowDate !== selectedDate) show = false;
+        }
+
+        row.style.display = show ? "" : "none";
+    });
+}
+
+[
+    "searchName",
+    "searchSku",
+    "typeFilter",
+    "sourceFilter",
+    "destinationFilter",
+    "dateFilter"
+].forEach(id =>
+    document.getElementById(id).addEventListener("input", applyFilters)
+);
+</script>
+
+<script>
+let sortAsc = true;
+
+function sortTableByDate() {
+    const table = document.getElementById("historyTable");
+    const tbody = table.querySelector("tbody");
+    const rows = Array.from(tbody.querySelectorAll("tr"));
+
+    rows.sort((a, b) => {
+        const dateA = new Date(a.querySelector(".movement-date").dataset.date);
+        const dateB = new Date(b.querySelector(".movement-date").dataset.date);
+
+        return sortAsc ? dateA - dateB : dateB - dateA;
+    });
+
+    // Re-append sorted rows
+    rows.forEach(row => tbody.appendChild(row));
+
+    // Toggle direction
+    sortAsc = !sortAsc;
+
+    // Update arrow
+    document.getElementById("sortIcon").textContent = sortAsc ? "⬆" : "⬇";
+}
+</script>
+
+<script>
+function openDetailsModal(
+    name, sku, change, type, source, destination,
+    oldW, oldL, oldT,
+    newW, newL, newT,
+    comment, manualRemark, date
+) {
+    const modal = document.getElementById("detailsModal");
+    const body = document.getElementById("modalBody");
+
+    // format date
+    const formattedDate = new Date(date).toLocaleString();
+
+    body.innerHTML = `
+        <div class="p-3">
+
+            <!-- HEADER CARD -->
+            <div class="d-flex justify-content-between align-items-center mb-3 p-3 rounded" style="background:#1f2937;">
+                <div>
+                    <h5 class="mb-1">${name}</h5>
+                    <small class="text-muted">SKU: ${sku}</small>
+                </div>
+                <div class="text-end">
+                    <span class="badge ${change < 0 ? 'bg-danger' : 'bg-success'} fs-6">
+                        ${change}
+                    </span><br>
+                    <span class="badge bg-primary mt-2 text-uppercase">
+                        ${type}
+                    </span>
+                </div>
+            </div>
+
+            <!-- MOVEMENT -->
+            <div class="mb-3">
+                <div class="d-flex align-items-center mb-2">
+                    <small class="text-secondary me-2">Movement</small>
+                    <div style="flex:1; height:1px; background:#374151;"></div>
+                </div>
+                <div class="fs-6 mt-1">
+                    ${source.toUpperCase()} <span class="mx-2">→</span> ${destination.toUpperCase()}
+                </div>
+            </div>
+
+            <!-- STOCK CHANGES -->
+            <div class="mb-3">
+                <div class="d-flex align-items-center mb-2">
+                    <small class="text-secondary me-2">Stock Changes</small>
+                    <div style="flex:1; height:1px; background:#374151;"></div>
+                </div>
+
+                <div class="d-flex justify-content-between mt-2">
+                    <span>Warehouse</span>
+                    <span>${oldW} → <strong>${newW}</strong></span>
+                </div>
+
+                <hr>
+
+                <div class="d-flex justify-content-between">
+                    <span>Lorry</span>
+                    <span>${oldL} → <strong>${newL}</strong></span>
+                </div>
+
+                <hr>
+
+                <div class="d-flex justify-content-between mt-1">
+                    <span>Total</span>
+                    <span>${oldT} → ${newT}</span>
+                </div>
+            </div>
+
+            <!-- SYSTEM COMMENT -->
+            <div class="mb-3">
+                <div class="section-title">
+                    <div class="d-flex align-items-center mb-2">
+                        <small class="text-secondary me-2">System Comment</small>
+                        <div style="flex:1; height:1px; background:#374151;"></div>
+                    </div>
+                </div>
+
+                <div>${comment}</div>
+            </div>
+
+            <!-- MANUAL REMARK -->
+            <div class="mb-3">
+                <div class="section-title">
+                    <div class="d-flex align-items-center mb-2">
+                        <small class="text-secondary me-2">Manual Remark</small>
+                        <div style="flex:1; height:1px; background:#374151;"></div>
+                    </div>
+                </div>
+
+                <div>${manualRemark}</div>
+            </div>
+
+            <hr>
+
+
+            <!-- DATE -->
+            <div class="text-start text-muted small">
+                🕒 ${formattedDate}
+            </div>
+
+        </div>
+    `;
+
+    modal.style.display = "flex";
+}
+
+function closeModal() {
+    document.getElementById("detailsModal").style.display = "none";
+}
+
+// close when clicking outside
+window.onclick = function(e) {
+    const modal = document.getElementById("detailsModal");
+    if (e.target === modal) {
+        modal.style.display = "none";
+    }
+}
+</script>
+
+{% endblock %}

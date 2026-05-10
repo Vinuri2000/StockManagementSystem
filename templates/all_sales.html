@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}All Sales{% endblock %}
+
+{% block content %}
+
+<style>
+.table td,
+.table th,
+.table tbody tr td,
+.table-striped > tbody > tr > * {
+    color: #ffffff !important;
+}
+
+thead th {
+    color: #ffffff !important;
+}
+
+.filter-input {
+    background:#1e1e1e;
+    color:white;
+    border:1px solid #444;
+}
+
+.filter-input option {
+    background:#1e1e1e;
+    color:white;
+}
+</style>
+
+<div class="card"
+     style="background-color:#0f1824; color:white; border:1px solid #1f2937; border-radius:12px;">
+
+    <div class="card-header"
+         style="background-color:#0f1824; color:white; border-bottom:1px solid #1f2937;">
+        <h5 class="mb-0">All Sales</h5>
+    </div>
+
+    <div class="card-body">
+
+        <!-- FILTERS -->
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <label class="form-label text-white fw-bold">From Date</label>
+                <input type="date" id="fromDate" class="form-control filter-input">
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label text-white fw-bold">To Date</label>
+                <input type="date" id="toDate" class="form-control filter-input">
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label text-white fw-bold">Payment Method</label>
+                <select id="paymentFilter" class="form-select filter-input">
+                    <option value="">All</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Debit/Credit Card">Debit/Credit Card</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+            </div>
+
+            <!-- TOTAL -->
+            <div class="col-md-3">
+                <label class="form-label text-white fw-bold">Total Sales</label>
+                <div class="form-control filter-input fw-bold text-white text-end d-flex align-items-center justify-content-end">
+                    Rs <span id="filteredTotal" class="ms-1">0.00</span>
+                </div>
+            </div>
+        </div>
+
+        {% if sales %}
+        <div class="table-responsive" style="max-height:70vh; overflow-y:auto;">
+
+            <table class="table table-striped mb-0"
+                   style="background-color:#1e1e1e; border-radius:8px;"
+                   id="salesTable">
+
+                <thead style="background-color:#2a2a2a; position:sticky; top:0; z-index:2;">
+                    <tr>
+                        <th>Sale ID</th>
+                        <th>Customer</th>
+                        <th>Total Amount</th>
+                        <th>Date</th>
+                        <th>Payment</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for sale in sales %}
+                    <tr data-date="{{ sale.local_time.strftime('%Y-%m-%d') }}"
+                        data-payment="{{ sale.payment_method }}"
+                        data-amount="{{ sale.final_amount }}">
+                        <td>#{{ sale.id }}</td>
+                        <td>{{ sale.customer_name or "Walk-in" }}</td>
+                        <td>Rs {{ "%.2f"|format(sale.final_amount) }}</td>
+                        <td>{{ sale.local_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>{{ sale.payment_method }}</td>
+                        <td>
+                            <a href="{{ url_for('view_invoice', sale_id=sale.id) }}"
+                               class="btn btn-sm btn-outline-primary me-1">View</a>
+                            <a href="{{ url_for('delete_invoice', sale_id=sale.id, next=request.path) }}"
+                               class="btn btn-sm btn-danger">Delete</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+
+            </table>
+        </div>
+
+        <!-- EXPORT BUTTON (BELOW TABLE) -->
+        <div class="row mt-3">
+            <div class="col-md-3 ms-auto">
+                <button class="btn btn-success w-100" onclick="exportToExcel()">
+                    <i class="fas fa-file-excel me-2"></i>Export to Excel
+                </button>
+            </div>
+        </div>
+
+        {% else %}
+        <p class="text-muted">No sales found.</p>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+function applyFilters() {
+    const from = document.getElementById("fromDate").value;
+    const to = document.getElementById("toDate").value;
+    const payment = document.getElementById("paymentFilter").value;
+
+    let total = 0;
+
+    document.querySelectorAll("#salesTable tbody tr").forEach(row => {
+        const rowDate = row.dataset.date;
+        const rowPayment = row.dataset.payment;
+        const amount = parseFloat(row.dataset.amount);
+
+        let show = true;
+
+        if (from && rowDate < from) show = false;
+        if (to && rowDate > to) show = false;
+        if (payment && rowPayment !== payment) show = false;
+
+        row.style.display = show ? "" : "none";
+        if (show) total += amount;
+    });
+
+    document.getElementById("filteredTotal").textContent =
+        total.toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+}
+
+function exportToExcel() {
+    let rows = [];
+    rows.push(["Sale ID", "Customer", "Total Amount", "Date", "Payment Method"]);
+
+    document.querySelectorAll("#salesTable tbody tr").forEach(row => {
+        if (row.style.display === "none") return;
+
+        const cells = row.querySelectorAll("td");
+        rows.push([
+            cells[0].innerText.replace("#", ""),
+            cells[1].innerText,
+            cells[2].innerText.replace("Rs ", "").replace(/,/g, ""),
+            cells[3].innerText,
+            cells[4].innerText
+        ]);
+    });
+
+    if (rows.length === 1) {
+        alert("No data to export");
+        return;
+    }
+
+    const csv = rows.map(r => r.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "sales_report.csv";
+    link.click();
+}
+
+document.getElementById("fromDate").addEventListener("change", applyFilters);
+document.getElementById("toDate").addEventListener("change", applyFilters);
+document.getElementById("paymentFilter").addEventListener("change", applyFilters);
+
+applyFilters(); // initial load
+</script>
+
+{% endblock %}

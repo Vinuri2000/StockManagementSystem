@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Lorry{% endblock %}
+
+{% block content %}
+
+<!-- PAGE HEADER (SAME AS PRODUCTS) -->
+<div class="page-header flex-column align-items-start">
+
+    <h1 class="page-title mb-3">Manage Lorry Stock</h1>
+
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+
+        <!-- SEARCH NAME -->
+        <input type="text"
+               id="searchName"
+               class="form-control"
+               placeholder="Search by Product Name"
+               style="width:240px; color:white;">
+
+        <!-- SEARCH SKU -->
+        <input type="text"
+               id="searchSku"
+               class="form-control"
+               placeholder="Search by SKU"
+               style="width:200px; color:white;">
+
+        <!-- CATEGORY FILTER -->
+        <select id="categoryFilter" class="form-select" style="width:180px;">
+            <option value="">All Categories</option>
+            {% set categories = [] %}
+            {% for product in products %}
+                {% if product.category and product.category not in categories %}
+                    {% set _ = categories.append(product.category) %}
+                    <option value="{{ product.category }}">{{ product.category }}</option>
+                {% endif %}
+            {% endfor %}
+        </select>
+
+        <!-- STOCK FILTER -->
+        <select id="stockFilter" class="form-select" style="width:160px;">
+            <option value="">All Stock</option>
+            <option value="low">Low Stock</option>
+            <option value="ok">In Stock</option>
+        </select>
+    </div>
+</div>
+
+<!-- TABLE -->
+<div class="card mt-3">
+    <div class="card-header">
+        <i class="fas fa-truck"></i>Lorry Inventory
+    </div>
+
+    <div class="card-body">
+        {% if products %}
+        <div class="table-container lorry-table">
+
+            <table class="table" id="productTable">
+                <thead>
+                    <tr>
+                        <th>Image</th>
+                        <th>Product Details</th>
+                        <th>SKU</th>
+                        <th>Price</th>
+                        <th>Warehouse Stock</th>
+                        <th>Lorry Stock</th>
+                        <th>Total Stock</th>
+                        <th>Category</th>
+                        <th>Quantity</th>
+                        <th>Remark</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for product in products %}
+                    <tr>
+
+                        <!-- IMAGE -->
+                        <td>
+                            {% if product.image_path %}
+                                <img src="{{ url_for('uploaded_file', filename=product.image_path) }}"
+                                     class="product-image">
+                            {% else %}
+                                <div class="product-image d-flex align-items-center justify-content-center bg-secondary">
+                                    <i class="fas fa-box text-muted"></i>
+                                </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- NAME -->
+                        <td class="product-name">
+                            <strong>{{ product.name }}</strong>
+                        </td>
+
+                        <!-- SKU -->
+                        <td class="product-sku">
+                            <code class="text-muted">{{ product.sku }}</code>
+                        </td>
+
+                        
+                        <!-- PRICE -->
+                        <td><strong>Rs {{ "%.2f"|format(product.price) }}</strong></td>
+
+                        <!-- WAREHOUSE STOCK -->
+                        <td>
+                            <span class="badge 
+                            {% if product.warehouse_quantity == 0 %}
+                                danger
+                            {% elif product.warehouse_quantity < 10 %}
+                                warning
+                            {% else %}
+                                info
+                            {% endif %}
+                            ">
+                                {{ product.warehouse_quantity }} in warehouse
+                            </span>
+
+                            {% if product.warehouse_quantity  == 0 %}
+                            <div class="text-danger small">No stock!</div>
+
+                            {% elif product.warehouse_quantity  < 10 %}
+                            <div class="text-warning small">Low stock!</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- LORRY STOCK -->
+                        <td>
+                            <span class="badge 
+                            {% if product.lorry_quantity == 0 %}
+                                danger
+                            {% elif product.lorry_quantity < 10 %}
+                                warning
+                            {% else %}
+                                info
+                            {% endif %}
+                            ">
+                                {{ product.lorry_quantity }} in Lorry
+                            </span>
+
+                            {% if product.lorry_quantity  == 0 %}
+                            <div class="text-danger small">No stock!</div>
+
+                            {% elif product.lorry_quantity  < 10 %}
+                            <div class="text-warning small">Low stock!</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- TOTAL STOCK -->
+                        <td>
+                            <span class="badge primary">
+                                {{ product.warehouse_quantity + product.lorry_quantity }}
+                            </span>
+                        </td>
+
+
+                        <!-- CATEGORY -->
+                        <td class="product-category">
+                            <span class="badge">{{ product.category or "Uncategorized" }}</span>
+                        </td>
+
+                        <!-- INPUT -->
+                        <td>
+                            <input type="number"
+                                   min="1"
+                                   id="qty-{{ product.id }}"
+                                   class="form-control"
+                                   placeholder="Qty"
+                                   style="width:80px; color:white;">
+                        </td>
+
+                        <!-- REMARK -->
+                        <td>
+                            <form method="POST" class="d-flex align-items-center gap-2">
+
+                                <input type="hidden" name="product_id" value="{{ product.id }}">
+                                <input type="hidden" name="added_quantity" id="hidden-qty-{{ product.id }}">
+                                <input type="hidden" name="action_type" id="action-type-{{ product.id }}">
+
+                                <input
+                                    type="text"
+                                    name="manual_remark"
+                                    class="form-control"
+                                    placeholder="Optional remark..."
+                                    style="min-width:220px; color:white;"
+                                >
+                        </td>
+
+                        <!-- ACTIONS -->
+                        <td>
+
+                                <div class="btn-group">
+
+                                    <!-- ADD -->
+                                    <button type="submit"
+                                            class="btn btn-outline-success btn-sm"
+                                            style="border:1px solid #22c55e; color:#22c55e;"
+                                            onclick="return handleSubmit({{ product.id }}, 'add')">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+
+                                    <!-- REMOVE -->
+                                    <button type="submit"
+                                            class="btn btn-outline-danger btn-sm"
+                                            onclick="return handleSubmit({{ product.id }}, 'remove')">
+                                        <i class="fas fa-minus"></i>
+                                    </button>
+
+                                </div>
+
+                            </form>
+                        </td>
+
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-5">
+            <i class="fas fa-box-open fa-3x mb-3"></i>
+            <h4>No Products Found</h4>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+
+/* ADD / REMOVE */
+function handleSubmit(id, action) {
+    const input = document.getElementById("qty-" + id);
+    const hidden = document.getElementById("hidden-qty-" + id);
+    const actionField = document.getElementById("action-type-" + id);
+
+    const val = parseInt(input.value || 0);
+
+    if (!val || val <= 0) {
+        alert("Enter valid quantity");
+        return false;
+    }
+
+    hidden.value = val;
+    actionField.value = action;
+
+    return true;
+}
+
+/* FILTERS (SAME AS PRODUCTS) */
+function applyProductFilters() {
+    const nameSearch = document.getElementById("searchName").value.toLowerCase();
+    const skuSearch = document.getElementById("searchSku").value.toLowerCase();
+    const categoryFilter = document.getElementById("categoryFilter").value.toLowerCase();
+    const stockFilter = document.getElementById("stockFilter").value;
+
+    const rows = document.querySelectorAll("#productTable tbody tr");
+
+    rows.forEach(row => {
+        const name = row.querySelector(".product-name")?.textContent.toLowerCase() || "";
+        const sku = row.querySelector(".product-sku")?.textContent.toLowerCase() || "";
+        const category = row.querySelector(".product-category")?.textContent.toLowerCase() || "";
+        const stockText = row.children[3].textContent;
+
+        let show = true;
+
+        if (nameSearch && !name.includes(nameSearch)) show = false;
+        if (skuSearch && !sku.includes(skuSearch)) show = false;
+        if (categoryFilter && !category.includes(categoryFilter)) show = false;
+
+        if (stockFilter === "low" && !stockText.includes("Low stock")) show = false;
+        if (stockFilter === "ok" && stockText.includes("Low stock")) show = false;
+
+        row.style.display = show ? "" : "none";
+    });
+}
+
+["searchName", "searchSku", "categoryFilter", "stockFilter"]
+    .forEach(id => document.getElementById(id).addEventListener("input", applyProductFilters));
+
+</script>
+{% endblock %}
